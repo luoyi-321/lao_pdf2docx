@@ -1,0 +1,47 @@
+name: Build Windows installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: write          # lets a tag build attach the installer to a GitHub Release
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt -r requirements-web.txt pyinstaller
+      - name: Build app
+        run: pyinstaller --noconfirm --clean --distpath dist --workpath build packaging/lao_pdf2docx.spec
+      - name: Smoke test (start the app, convert the example PDF)
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\LaoPDF2Word\LaoPDF2Word.exe -ArgumentList "--no-browser","--port","8765" -PassThru
+          Start-Sleep 15
+          Invoke-WebRequest http://127.0.0.1:8765/api/info -UseBasicParsing | Select-Object -ExpandProperty Content
+          $r = curl.exe -s -F "pdf=@examples/report_broken.pdf" http://127.0.0.1:8765/api/convert
+          Write-Output $r
+          Stop-Process $p
+          if ($r -notmatch '"download"') { throw "conversion failed in the packaged app" }
+      - name: Build installer
+        run: choco install innosetup -y --no-progress && iscc packaging\installer.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LaoPDF2Word-Setup
+          path: dist/LaoPDF2Word-Setup-*.exe
+      - name: Attach installer to a GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/LaoPDF2Word-Setup-*.exe \
+            --title "Lao PDF to Word $GITHUB_REF_NAME" \
+            --notes "Download LaoPDF2Word-Setup-*.exe below, run it, then open 'Lao PDF to Word' from the Start menu. Install the Phetsarath OT font for best results."

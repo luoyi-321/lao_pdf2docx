@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="lo">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ປ່ຽນ PDF ລາວ ເປັນ Word</title>
+<style>
+  @font-face { font-family: "Noto Sans Lao App"; src: url("/fonts/NotoSansLao-Regular.ttf") format("truetype"); font-weight: 400; }
+  @font-face { font-family: "Noto Sans Lao App"; src: url("/fonts/NotoSansLao-Bold.ttf") format("truetype"); font-weight: 600 700; }
+  :root { --bg: #f4f6f9; --card: #fff; --ink: #1d2430; --muted: #5b6575; --line: #d9dee6;
+          --accent: #1f5fbf; --ok: #1d7a46; --warn: #9a5800; --bad: #b3261e; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.7 "Noto Sans Lao App", "Phetsarath OT", "Leelawadee UI", system-ui, "Segoe UI", sans-serif; }
+  main { max-width: 620px; margin: 0 auto; padding: 32px 20px 48px; }
+  .top { display: flex; justify-content: flex-end; }
+  .lang { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
+  .lang button { font: inherit; font-size: 13px; border: 0; background: none; color: var(--muted); padding: 2px 12px; cursor: pointer; }
+  .lang button[aria-pressed=true] { background: var(--accent); color: #fff; }
+  h1 { font-size: 28px; margin: 24px 0 4px; text-align: center; }
+  .sub { color: var(--muted); text-align: center; margin: 0 0 28px; }
+
+  #drop { display: block; background: var(--card); border: 2px dashed #b9c3d3; border-radius: 16px;
+          padding: 48px 20px; text-align: center; cursor: pointer; transition: border-color .15s, background .15s; }
+  #drop:hover, #drop.over, #drop:focus-visible { border-color: var(--accent); background: #eef4fd; outline: none; }
+  #drop svg { width: 48px; height: 48px; color: var(--accent); }
+  #drop strong { display: block; font-size: 19px; margin-top: 8px; }
+  #drop .pick { display: inline-block; margin-top: 14px; background: var(--accent); color: #fff; font-weight: 600;
+                padding: 8px 22px; border-radius: 8px; }
+  #drop .small { display: block; color: var(--muted); font-size: 13px; margin-top: 10px; }
+
+  #list { list-style: none; padding: 0; margin: 20px 0 0; }
+  #list li { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px;
+             display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+  .icon { width: 36px; height: 36px; border-radius: 8px; flex-shrink: 0; display: grid; place-items: center;
+          background: #e8eef8; color: var(--accent); font-size: 12px; font-weight: 700; }
+  .info { flex: 1; min-width: 0; }
+  .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .state { font-size: 13px; color: var(--muted); }
+  .state.ok { color: var(--ok); } .state.warn { color: var(--warn); } .state.bad { color: var(--bad); }
+  a.dl { flex-shrink: 0; background: var(--ok); color: #fff; text-decoration: none; font-weight: 600;
+         padding: 8px 16px; border-radius: 8px; }
+  a.dl:hover { filter: brightness(1.1); }
+  .spinner { width: 22px; height: 22px; flex-shrink: 0; border: 3px solid var(--line); border-top-color: var(--accent);
+             border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #fontnote { margin-top: 24px; font-size: 13px; color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" data-lang="lo">ລາວ</button>
+      <button type="button" data-lang="en">English</button>
+    </div>
+  </div>
+
+  <h1 data-t="title"></h1>
+  <p class="sub" data-t="subtitle"></p>
+
+  <label id="drop" tabindex="0">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>
+    </svg>
+    <strong data-t="drop"></strong>
+    <span class="pick" data-t="choose"></span>
+    <span class="small" data-t="private"></span>
+    <input id="pdf" type="file" accept="application/pdf,.pdf" multiple hidden>
+  </label>
+
+  <ul id="list" aria-live="polite"></ul>
+  <p id="fontnote" hidden></p>
+</main>
+
+<script>
+const T = {
+  lo: {
+    title: 'ປ່ຽນ PDF ລາວ ເປັນ Word',
+    subtitle: 'ເລືອກໄຟລ໌ PDF ແລ້ວດາວໂຫຼດໄຟລ໌ Word ທີ່ແກ້ໄຂໄດ້.',
+    drop: 'ລາກໄຟລ໌ PDF ມາວາງບ່ອນນີ້',
+    choose: 'ເລືອກໄຟລ໌',
+    private: 'ໄຟລ໌ຂອງທ່ານຢູ່ໃນຄອມພິວເຕີເຄື່ອງນີ້ເທົ່ານັ້ນ.',
+    waiting: 'ລໍຖ້າ…',
+    working: 'ກຳລັງປ່ຽນ… ໄຟລ໌ໃຫຍ່ອາດໃຊ້ເວລາປະມານໜຶ່ງນາທີ',
+    done: 'ສຳເລັດ',
+    check: 'ສຳເລັດ, ແຕ່ກະລຸນາກວດເບິ່ງສະຫຼະ ແລະ ວັນນະຍຸດໃນໄຟລ໌ Word',
+    failed: 'ປ່ຽນບໍ່ສຳເລັດ',
+    notPdf: 'ບໍ່ແມ່ນໄຟລ໌ PDF',
+    tooLarge: 'ໄຟລ໌ໃຫຍ່ເກີນໄປ',
+    noConnection: 'ເຊື່ອມຕໍ່ໂປຣແກຣມບໍ່ໄດ້. ກະລຸນາກວດເບິ່ງວ່າໜ້າຕ່າງສີດຳຍັງເປີດຢູ່.',
+    download: 'ດາວໂຫຼດ',
+    noFont: 'ເພື່ອໃຫ້ໄຟລ໌ Word ສະແດງຜົນຖືກຕ້ອງ, ກະລຸນາຕິດຕັ້ງຟອນ Phetsarath OT.',
+  },
+  en: {
+    title: 'Lao PDF to Word',
+    subtitle: 'Choose a PDF, then download an editable Word file.',
+    drop: 'Drop PDF files here',
+    choose: 'Choose files',
+    private: 'Your files stay on this computer.',
+    waiting: 'Waiting…',
+    working: 'Converting… large files can take a minute',
+    done: 'Done',
+    check: 'Done, but please check the vowels and tone marks in Word',
+    failed: 'Conversion failed',
+    notPdf: 'Not a PDF file',
+    tooLarge: 'File is too large',
+    noConnection: "Can't reach the program. Check that the black window is still open.",
+    download: 'Download',
+    noFont: 'Install the Phetsarath OT font so the Word file displays correctly.',
+  },
+};
+
+const $ = s => document.querySelector(s);
+let lang = localStorage.getItem('lang') || 'lo';
+const items = [];            // {file, state, msg, url, out}
+let busy = false, info = null;
+const t = k => T[lang][k];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.title = t('title');
+  document.querySelectorAll('[data-t]').forEach(el => el.textContent = t(el.dataset.t));
+  document.querySelectorAll('.lang button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang));
+  render();
+  if (info && !info.system_lao_fonts.some(f => /phetsarath/i.test(f))) { $('#fontnote').hidden = false; $('#fontnote').textContent = t('noFont'); }
+}
+document.querySelectorAll('.lang button').forEach(b => b.onclick = () => { lang = b.dataset.lang; localStorage.setItem('lang', lang); applyLang(); });
+
+function render() {
+  $('#list').innerHTML = items.map(it => {
+    const right = it.state === 'working' ? '<div class="spinner" aria-hidden="true"></div>'
+      : it.url ? `<a class="dl" href="${it.url}" download>${esc(t('download'))}</a>` : '';
+    const cls = { done: 'ok', check: 'warn', failed: 'bad' }[it.state] || '';
+    const msg = it.msg ? t(it.msg) : '';
+    return `<li><div class="icon">PDF</div><div class="info"><div class="name" title="${esc(it.file.name)}">${esc(it.file.name)}</div>
+            <div class="state ${cls}">${esc(msg)}</div></div>${right}</li>`;
+  }).join('');
+}
+
+function add(files) {
+  for (const f of files) {
+    const isPdf = /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
+    items.unshift({ file: f, state: isPdf ? 'waiting' : 'failed', msg: isPdf ? 'waiting' : 'notPdf' });
+  }
+  render();
+  next();
+}
+
+async function next() {
+  if (busy) return;
+  const it = [...items].reverse().find(x => x.state === 'waiting');   // oldest first
+  if (!it) return;
+  busy = true; it.state = 'working'; it.msg = 'working'; render();
+  try {
+    const fd = new FormData();
+    fd.append('pdf', it.file);
+    const r = await fetch('/api/convert', { method: 'POST', body: fd });
+    const data = await r.json().catch(() => ({}));
+    const res = data.results && data.results[0];
+    if (r.status === 413) { it.state = 'failed'; it.msg = 'tooLarge'; }
+    else if (!r.ok || !res || res.error) { it.state = 'failed'; it.msg = 'failed'; }
+    else {
+      const left = res.pages.reduce((a, p) => a + p.bad_left + p.invalid_seq, 0);
+      it.state = left ? 'check' : 'done'; it.msg = it.state; it.url = res.download;
+    }
+  } catch { it.state = 'failed'; it.msg = 'noConnection'; }
+  busy = false; render(); next();
+}
+
+const drop = $('#drop');
+$('#pdf').addEventListener('change', e => { add(e.target.files); e.target.value = ''; });
+drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#pdf').click(); } });
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => add(e.dataTransfer.files));
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => e.preventDefault());
+
+fetch('/api/info').then(r => r.json()).then(i => { info = i; applyLang(); }).catch(() => {});
+applyLang();
+</script>
+</body>
+</html>

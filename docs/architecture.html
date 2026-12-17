@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lao PDF to Word architecture</title>
+<meta name="claude:search" content="Architecture diagram of a local Lao PDF to Word converter. Shows how the browser page, the local Flask server and the Python converter talk, the five steps of the conversion pipeline, and how the Windows installer is built and delivered. Reads like a system design overview with hand-drawn SVG box-and-arrow diagrams.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Noto+Sans+Lao:wght@400;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--ink:light-dark(#06222e,#dff1f7);--card:light-dark(#ffffff,#0b3242);--muted:light-dark(#3f5c68,#9dbfcc);--hot:#ff2e7e;--line:light-dark(#9cc3d1,#2b5a6b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Noto Sans Lao",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:32px 20px 64px}
+h1,h2{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,48px);max-width:22ch}
+h2{font-size:26px;margin:56px 0 8px}
+.lead{max-width:68ch;color:var(--muted);margin:14px 0 28px}
+figure{margin:0;background:var(--card);border-radius:14px;padding:18px}
+figure svg{display:block;width:100%;height:auto;color:var(--ink)}
+figcaption{color:var(--muted);font-size:14px;margin-top:10px;max-width:80ch}
+svg text{font-family:Inter,sans-serif;font-size:13px;fill:currentColor}
+svg .t{font-family:"Space Grotesk",Inter,sans-serif;font-size:16px;font-weight:600}
+svg .s{font-size:12px;fill:var(--muted)}
+svg .a{font-size:12px}
+svg rect{fill:var(--card);stroke:var(--line);stroke-width:1.5}
+svg rect.hot{stroke:var(--hot);stroke-width:2.5}
+svg line,svg path{stroke:currentColor;stroke-width:1.5;fill:none}
+svg path.hot,svg line.hot{stroke:var(--hot);stroke-width:2.2}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:0;padding:0;list-style:none}
+.steps li{background:var(--card);border-radius:12px;padding:14px 16px;position:relative}
+.steps b{display:block;font-family:"Space Grotesk",Inter,sans-serif;font-size:18px;margin-bottom:4px}
+.steps span{color:var(--muted);font-size:14px}
+.steps code{font-size:13px}
+table{border-collapse:collapse;width:100%;background:var(--card);border-radius:12px;overflow:hidden}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--muted);font-weight:600}
+td code{font-weight:600}
+.note{font-size:14px;color:var(--muted);margin-top:10px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 14px;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<main>
+  <h1>Everything runs on one computer: browser, local server, converter</h1>
+  <p class="lead">Lao PDF to Word has three parts. A web page for uploading and downloading, a small server that runs only on this computer, and the Python converter that repairs Lao text and rebuilds the page layout. No file ever leaves the computer.</p>
+
+  <figure>
+    <svg viewBox="0 0 960 400" role="img" aria-label="The browser sends the PDF to the local server, which calls the converter; the converter reads reference fonts and writes the Word file into a temporary job folder that the browser downloads from.">
+      <defs>
+        <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="currentColor" stroke="none"/></marker>
+        <marker id="arh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#ff2e7e" stroke="none"/></marker>
+      </defs>
+      <!-- boxes -->
+      <rect x="20" y="40" width="220" height="130" rx="12"/>
+      <text class="t" x="130" y="80" text-anchor="middle">Browser</text>
+      <text x="130" y="104" text-anchor="middle">web/index.html</text>
+      <text class="s" x="130" y="126" text-anchor="middle">drop PDF · download .docx</text>
+      <text class="s" x="130" y="146" text-anchor="middle">Lao / English</text>
+
+      <rect x="370" y="40" width="220" height="130" rx="12"/>
+      <text class="t" x="480" y="80" text-anchor="middle">Local server</text>
+      <text x="480" y="104" text-anchor="middle">webapp.py</text>
+      <text class="s" x="480" y="126" text-anchor="middle">Flask + waitress</text>
+      <text class="s" x="480" y="146" text-anchor="middle">127.0.0.1:8765 only</text>
+
+      <rect class="hot" x="720" y="40" width="220" height="130" rx="12"/>
+      <text class="t" x="830" y="80" text-anchor="middle">Converter</text>
+      <text x="830" y="104" text-anchor="middle">lao_pdf2docx.py</text>
+      <text class="s" x="830" y="126" text-anchor="middle">convert()</text>
+      <text class="s" x="830" y="146" text-anchor="middle">PyMuPDF · python-docx</text>
+
+      <rect x="370" y="270" width="220" height="110" rx="12"/>
+      <text class="t" x="480" y="306" text-anchor="middle">Temp job folder</text>
+      <text x="480" y="330" text-anchor="middle">in/ PDF · out/ DOCX</text>
+      <text class="s" x="480" y="352" text-anchor="middle">deleted after 1 hour</text>
+
+      <rect x="720" y="270" width="220" height="110" rx="12"/>
+      <text class="t" x="830" y="306" text-anchor="middle">Reference fonts</text>
+      <text x="830" y="330" text-anchor="middle">fonts/ Noto Sans Lao</text>
+      <text class="s" x="830" y="352" text-anchor="middle">+ Lao fonts on the PC</text>
+
+      <!-- arrows -->
+      <line x1="240" y1="85" x2="368" y2="85" marker-end="url(#ar)"/>
+      <text class="a" x="304" y="76" text-anchor="middle">POST /api/convert</text>
+      <line x1="368" y1="130" x2="242" y2="130" marker-end="url(#ar)"/>
+      <text class="a" x="304" y="150" text-anchor="middle">JSON, then .docx</text>
+
+      <line class="hot" x1="590" y1="105" x2="718" y2="105" marker-end="url(#arh)"/>
+      <text class="a" x="654" y="96" text-anchor="middle">convert(pdf, out)</text>
+
+      <line x1="455" y1="170" x2="455" y2="268" marker-end="url(#ar)"/>
+      <text class="a" x="447" y="224" text-anchor="end">saves upload</text>
+      <line x1="505" y1="268" x2="505" y2="172" marker-end="url(#ar)"/>
+      <text class="a" x="513" y="224">reads .docx</text>
+
+      <path d="M770 170 L770 220 L560 268" marker-end="url(#ar)"/>
+      <text class="a" x="680" y="212" text-anchor="middle">writes .docx</text>
+      <line x1="880" y1="172" x2="880" y2="268" marker-start="url(#ar)"/>
+      <text class="a" x="872" y="224" text-anchor="end">outline match</text>
+    </svg>
+    <figcaption>The server listens on 127.0.0.1 only, so nothing on the network can reach it. Each upload gets its own job folder; the download link points into that folder.</figcaption>
+  </figure>
+
+  <h2>Inside convert(): five steps from PDF to Word</h2>
+  <p class="lead">The PDF stores glyph shapes, not reliable Lao text. The converter first works out which character each shape really is, then rebuilds the page.</p>
+  <ol class="steps">
+    <li><b>Read glyphs</b><span>PyMuPDF gives every glyph with its position, size, colour and font. Outlined copies drawn by Word's fake bold are merged and marked bold.</span></li>
+    <li><b>Repair Lao</b><span>Each font's glyphs are mapped to Unicode: the font's cmap, then glyph names, then shape matching against reference fonts, then an optional <code>--map</code> file.</span></li>
+    <li><b>Normalise</b><span>Lao clean-up: ໍ + າ → ຳ, tone mark after the vowel, duplicate marks removed, lone marks joined to their line.</span></li>
+    <li><b>Analyse layout</b><span>Pass 1 builds lines, paragraphs, tables and images per page. Pass 2 finds margins and text repeated on every page (header, footer, page number).</span></li>
+    <li><b>Write DOCX</b><span>python-docx with exact line spacing, indents, tab stops, table sizes, Lao bold (<code>w:bCs</code>) and a live PAGE field. One PDF page = one Word page.</span></li>
+  </ol>
+  <p class="note">The same function runs from the command line: <code>python lao_pdf2docx.py file.pdf</code>, with <code>--flow</code> for the simple layout.</p>
+
+  <h2>From source code to your friend's PC</h2>
+  <figure>
+    <svg viewBox="0 0 960 190" role="img" aria-label="Source files are bundled by PyInstaller into a portable app folder, which Inno Setup packs into one setup exe that installs on a Windows PC.">
+      <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="currentColor" stroke="none"/></marker></defs>
+      <rect x="10" y="40" width="190" height="110" rx="12"/>
+      <text class="t" x="105" y="76" text-anchor="middle">Source</text>
+      <text class="s" x="105" y="100" text-anchor="middle">*.py · web/ · fonts/</text>
+      <text class="s" x="105" y="120" text-anchor="middle">on Windows or GitHub</text>
+
+      <rect x="255" y="40" width="190" height="110" rx="12"/>
+      <text class="t" x="350" y="76" text-anchor="middle">PyInstaller</text>
+      <text class="s" x="350" y="100" text-anchor="middle">packaging/*.spec</text>
+      <text class="s" x="350" y="120" text-anchor="middle">dist/LaoPDF2Word/</text>
+
+      <rect x="500" y="40" width="190" height="110" rx="12"/>
+      <text class="t" x="595" y="76" text-anchor="middle">Inno Setup</text>
+      <text class="s" x="595" y="100" text-anchor="middle">packaging/installer.iss</text>
+      <text class="s" x="595" y="120" text-anchor="middle">Setup-1.0.0.exe</text>
+
+      <rect class="hot" x="745" y="40" width="205" height="110" rx="12"/>
+      <text class="t" x="847" y="76" text-anchor="middle">Friend's PC</text>
+      <text class="s" x="847" y="100" text-anchor="middle">Start menu shortcut</text>
+      <text class="s" x="847" y="120" text-anchor="middle">opens window + browser</text>
+
+      <line x1="200" y1="95" x2="253" y2="95" marker-end="url(#ar2)"/>
+      <text class="a" x="227" y="30" text-anchor="middle">build_windows.bat</text>
+      <line x1="445" y1="95" x2="498" y2="95" marker-end="url(#ar2)"/>
+      <text class="a" x="471" y="172" text-anchor="middle">bundles Python</text>
+      <line x1="690" y1="95" x2="743" y2="95" marker-end="url(#ar2)"/>
+      <text class="a" x="717" y="30" text-anchor="middle">installs, no admin</text>
+    </svg>
+    <figcaption>build_windows.bat runs both tools on a Windows PC; .github/workflows/build-windows.yml does the same on GitHub and checks that the app starts.</figcaption>
+  </figure>
+
+  <h2>Files and what each one does</h2>
+  <table class="stack">
+    <thead><tr><th>File</th><th>Role</th></tr></thead>
+    <tbody id="files"></tbody>
+  </table>
+</main>
+<script>
+{
+  const files = [
+    ['lao_pdf2docx.py', 'The converter: glyph repair, Lao normalisation, layout analysis, DOCX writer, and the command line.'],
+    ['webapp.py', 'Local web server: upload, convert, download, fonts, temp-folder clean-up; opens the browser on start.'],
+    ['web/index.html', 'The upload and download page, in Lao and English.'],
+    ['fonts/', 'Noto Sans Lao (OFL): reference shapes for repair, and the page’s Lao display font.'],
+    ['packaging/lao_pdf2docx.spec', 'PyInstaller recipe: bundles Python, libraries, web/ and fonts/ into one app folder.'],
+    ['packaging/installer.iss', 'Inno Setup script: turns that folder into a per-user Windows installer.'],
+    ['build_windows.bat', 'One double-click build on Windows.'],
+    ['.github/workflows/build-windows.yml', 'Same build on GitHub, with a start-up smoke test.'],
+  ];
+  const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  document.getElementById('files').innerHTML = files.map(([f, r]) => `<tr><td><code>${esc(f)}</code></td><td>${esc(r)}</td></tr>`).join('');
+}
+</script>
+</body>
+</html>
